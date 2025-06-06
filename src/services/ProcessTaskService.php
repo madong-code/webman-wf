@@ -431,10 +431,11 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
 
     public function jumpAbleTaskNameList(string|int $processInstanceId): array
     {
-        $taskNames       = [];
-        $result          = [];
-        $processTaskList = $this->getDoneTaskList($processInstanceId, '');
-        $processTaskList = array_filter($processTaskList, function ($task) {
+        $taskNames          = [];
+        $result             = [];
+        $taskHistoryService = new ProcessTaskHistoryService();
+        $processTaskList    = $taskHistoryService->getDoneTaskList($processInstanceId, '');
+        $processTaskList    = array_filter($processTaskList, function ($task) {
             return !(ProcessTaskPerformTypeEnum::COUNTERSIGN === $task->getData('perform_type'));
         });
         foreach ($processTaskList as $processTask) {
