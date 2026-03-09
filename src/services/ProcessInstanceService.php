@@ -155,7 +155,6 @@ class ProcessInstanceService extends BaseService implements IProcessInstanceServ
         // 追加用户信息到参数
         ProcessFlowUtils::addUserInfoToArgs($operator, $args);
 
-
         // 追加自动构造标题
         ProcessFlowUtils::addAutoGenTitle($processDefine->getData('display_name'), $args);
         $model->set('variable', json_encode($args->toArray()));
@@ -178,12 +177,16 @@ class ProcessInstanceService extends BaseService implements IProcessInstanceServ
         $model = $this->get($processInstanceId);
         AssertHelper::notNull($model, '流程实例不存在');
         $variable = $model->getData('variable') ?? (object)[];
-        $oldDict  = new Dict();
+        if (is_string($variable)) {
+            $variable = json_decode($variable, 1);
+        }
+        $oldDict = new Dict();
         $oldDict->putAll($variable);
         foreach (is_array($keys) ? $keys : explode(',', $keys) as $value) {
             $oldDict->remove($value);
         }
-        $model->set('variable', $oldDict->getAll());
+        $newArgs = (array)$oldDict->getAll();
+        $model->set('variable', json_encode($newArgs));
         $model->save();
     }
 
@@ -359,8 +362,8 @@ class ProcessInstanceService extends BaseService implements IProcessInstanceServ
         if (empty($configuration)) {
             throw new LFlowException('没有找到上下文引擎配置');
         }
-        $operator        = $args->get(ProcessConstEnum::USER_USER_ID->value);
-        $engines         = new ProcessEngines($configuration);
+        $operator = $args->get(ProcessConstEnum::USER_USER_ID->value);
+        $engines  = new ProcessEngines($configuration);
 
         $processInstance = $engines->startProcessInstanceById($processDefineId, $operator, $args);
 
@@ -436,56 +439,55 @@ class ProcessInstanceService extends BaseService implements IProcessInstanceServ
         return $vo->toArray();
     }
 
-public function calculateTimeDifference($startTimestamp, $endTimestamp): string
-{
-    // 确保开始时间小于结束时间
-    if ($startTimestamp > $endTimestamp) {
-        return "结束时间必须大于开始时间";
+    public function calculateTimeDifference($startTimestamp, $endTimestamp): string
+    {
+        // 确保开始时间小于结束时间
+        if ($startTimestamp > $endTimestamp) {
+            return "结束时间必须大于开始时间";
+        }
+
+        // 计算时间差
+        $diffInSeconds = $endTimestamp - $startTimestamp;
+
+        // 计算各个时间单位
+        $years         = floor($diffInSeconds / (365 * 24 * 60 * 60));
+        $diffInSeconds -= $years * (365 * 24 * 60 * 60);
+
+        $months        = floor($diffInSeconds / (30 * 24 * 60 * 60));
+        $diffInSeconds -= $months * (30 * 24 * 60 * 60);
+
+        $days          = floor($diffInSeconds / (24 * 60 * 60));
+        $diffInSeconds -= $days * (24 * 60 * 60);
+
+        $hours         = floor($diffInSeconds / (60 * 60));
+        $diffInSeconds -= $hours * (60 * 60);
+
+        $minutes = floor($diffInSeconds / 60);
+        $seconds = $diffInSeconds % 60;
+
+        // 构建输出字符串
+        $result = [];
+        if ($years > 0) {
+            $result[] = "{$years}年";
+        }
+        if ($months > 0) {
+            $result[] = "{$months}月";
+        }
+        if ($days > 0) {
+            $result[] = "{$days}天";
+        }
+        if ($hours > 0) {
+            $result[] = "{$hours}小时";
+        }
+        if ($minutes > 0) {
+            $result[] = "{$minutes}分钟";
+        }
+        if ($seconds > 0 || empty($result)) { // 如果没有其他单位，显示秒
+            $result[] = "{$seconds}秒";
+        }
+
+        return implode(' ', $result);
     }
-
-    // 计算时间差
-    $diffInSeconds = $endTimestamp - $startTimestamp;
-
-    // 计算各个时间单位
-    $years = floor($diffInSeconds / (365 * 24 * 60 * 60));
-    $diffInSeconds -= $years * (365 * 24 * 60 * 60);
-
-    $months = floor($diffInSeconds / (30 * 24 * 60 * 60));
-    $diffInSeconds -= $months * (30 * 24 * 60 * 60);
-
-    $days = floor($diffInSeconds / (24 * 60 * 60));
-    $diffInSeconds -= $days * (24 * 60 * 60);
-
-    $hours = floor($diffInSeconds / (60 * 60));
-    $diffInSeconds -= $hours * (60 * 60);
-
-    $minutes = floor($diffInSeconds / 60);
-    $seconds = $diffInSeconds % 60;
-
-    // 构建输出字符串
-    $result = [];
-    if ($years > 0) {
-        $result[] = "{$years}年";
-    }
-    if ($months > 0) {
-        $result[] = "{$months}月";
-    }
-    if ($days > 0) {
-        $result[] = "{$days}天";
-    }
-    if ($hours > 0) {
-        $result[] = "{$hours}小时";
-    }
-    if ($minutes > 0) {
-        $result[] = "{$minutes}分钟";
-    }
-    if ($seconds > 0 || empty($result)) { // 如果没有其他单位，显示秒
-        $result[] = "{$seconds}秒";
-    }
-
-    return implode(' ', $result);
-}
-
 
     public function approvalRecord(string|int $processInstanceId): array
     {
@@ -558,7 +560,7 @@ public function calculateTimeDifference($startTimestamp, $endTimestamp): string
         // 更新会签当前活动实例数，nrOfActivateInstances
         $addVariable->put($prefix . ProcessConstEnum::NR_OF_ACTIVATE_INSTANCES->value, count($execution->getDoingTaskList()));
         // 更新会签已完成的实例数，nrOfCompletedInstances
-        $addVariable->put($prefix . ProcessConstEnum::NR_OF_COMPLETED_INSTANCES->value, $execution->getArgs()->get($prefix . ProcessConstEnum::NR_OF_COMPLETED_INSTANCES));
+        $addVariable->put($prefix . ProcessConstEnum::NR_OF_COMPLETED_INSTANCES->value, $execution->getArgs()->get($prefix . ProcessConstEnum::NR_OF_COMPLETED_INSTANCES->value));
         // 更新会签操作人列表 countersignOperatorList
         $addVariable->put($prefix . ProcessConstEnum::COUNTERSIGN_OPERATOR_LIST->value, $taskActors);
         $this->addVariable($execution->getProcessInstanceId(), $addVariable);

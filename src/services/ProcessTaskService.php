@@ -45,6 +45,7 @@ use madong\ingenious\parser\INodeParser;
 use madong\interface\IDict;
 use madong\webman\wf\dao\ProcessTaskDao;
 use madong\ingenious\enums\CountersignTypeEnum;
+use function Symfony\Component\Translation\t;
 
 class ProcessTaskService extends BaseService implements IProcessTaskService
 {
@@ -286,13 +287,13 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
         // 主要调整流程变量中的参与者
         $processInstanceService = new ProcessInstanceService();
         $processInstance        = $processInstanceService->dao->get($processTask->getData('process_instance_id'));
-        $prefix                 = ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX . $processTask->getData('task_name') . "_";
+        $prefix                 = ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX->value . $processTask->getData('task_name') . "_";
         if ($processInstance != null) {
             $args = ProcessFlowUtils::variableToDict($processInstance->getData('variable'));
             // 会签办理人列表
-            $operatorList = $args->get($prefix . ProcessConstEnum::COUNTERSIGN_OPERATOR_LIST, []);
+            $operatorList = $args->get($prefix . ProcessConstEnum::COUNTERSIGN_OPERATOR_LIST->value, []);
             $operatorList = array_unique(array_merge($operatorList, is_array($actors) ? $actors : explode(',', $actors)));
-            $args->put($prefix . ProcessConstEnum::COUNTERSIGN_OPERATOR_LIST, $operatorList);
+            $args->put($prefix . ProcessConstEnum::COUNTERSIGN_OPERATOR_LIST->value, $operatorList);
             $processInstance->set('variable', $args->getAll());
             $processInstance->save();
         }
@@ -431,11 +432,10 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
 
     public function jumpAbleTaskNameList(string|int $processInstanceId): array
     {
-        $taskNames          = [];
-        $result             = [];
-        $taskHistoryService = new ProcessTaskHistoryService();
-        $processTaskList    = $taskHistoryService->getDoneTaskList($processInstanceId, '');
-        $processTaskList    = array_filter($processTaskList, function ($task) {
+        $taskNames       = [];
+        $result          = [];
+        $processTaskList = $this->getDoneTaskList($processInstanceId, '');
+        $processTaskList = array_filter($processTaskList, function ($task) {
             return !(ProcessTaskPerformTypeEnum::COUNTERSIGN === $task->getData('perform_type'));
         });
         foreach ($processTaskList as $processTask) {
@@ -486,41 +486,42 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
 
     public function createCountersignTask(TaskModel $taskModel, IExecution $execution): IProcessTask|array|null
     {
+        var_dump('createCountersignTask');
         $processTaskList  = [];
         $taskActors       = $this->getTaskActors($taskModel, $execution);
         $createTaskActors = [];
 
-        if ($taskModel->getCountersignType()[0] === CountersignTypeEnum::PARALLEL) {
+        if ($taskModel->getCountersignType() === CountersignTypeEnum::PARALLEL->value) {
             // 并行：一个参与者一个任务，同时创建
             $createTaskActors = $taskActors;
             // 追加会签类型参数
-            $execution->getArgs()->put(ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX . ProcessConstEnum::COUNTERSIGN_TYPE, CountersignTypeEnum::PARALLEL);
+            $execution->getArgs()->put(ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX->value . ProcessConstEnum::COUNTERSIGN_TYPE->value, CountersignTypeEnum::PARALLEL->value);
         } else {
             // 串行：一个参与者一个任务，顺序创建，默认只创建第一个，其他等执行完一个后再创建
-            $prefix = ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX . $taskModel->getName() . "_";
+            $prefix = ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX->value . $taskModel->getName() . "_";
             // 获取循环计数器，默认值为-1
-            $loopCounter = $execution->getArgs()->get($prefix . ProcessConstEnum::LOOP_COUNTER, -1);
+            $loopCounter = $execution->getArgs()->get($prefix . ProcessConstEnum::LOOP_COUNTER->value, -1);
             if ($loopCounter === -1) {
                 $createTaskActors[] = $taskActors[0];
             } else {
                 $createTaskActors[] = $taskActors[$loopCounter + 1];
                 // 更新计数器为最后的下标值
-                $execution->getArgs()->put($prefix . ProcessConstEnum::LOOP_COUNTER, $loopCounter + 1);
+                $execution->getArgs()->put($prefix . ProcessConstEnum::LOOP_COUNTER->value, $loopCounter + 1);
             }
             // 追加会签类型参数
-            $execution->getArgs()->put(ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX . ProcessConstEnum::COUNTERSIGN_TYPE, CountersignTypeEnum::SEQUENTIAL);
+            $execution->getArgs()->put(ProcessConstEnum::COUNTERSIGN_VARIABLE_PREFIX->value . ProcessConstEnum::COUNTERSIGN_TYPE->value, CountersignTypeEnum::SEQUENTIAL->value);
         }
 
         foreach ($createTaskActors as $taskActor) {
             $processTask = $this->dao->getModel();
-            $processTask->set('perform_type', ProcessTaskPerformTypeEnum::COUNTERSIGN);
+            $processTask->set('perform_type', ProcessTaskPerformTypeEnum::COUNTERSIGN->value);
             $processTask->set('task_name', $taskModel->getName());
             $processTask->set('display_name', $taskModel->getDisplayName());
-            $processTask->set('task_state', ProcessTaskStateEnum::DOING);
-            $processTask->set('task_type', $taskModel->getTaskType()[0] ?? 0);
+            $processTask->set('task_state', ProcessTaskStateEnum::DOING->value);
+            $processTask->set('task_type', $taskModel->getTaskType() ?? 0);
             $processTask->set('process_instance_id', $execution->getProcessInstanceId());
-            $execution->getArgs()->put(ProcessConstEnum::IS_FIRST_TASK_NODE, ProcessFlowUtils::isFistTaskName($execution->getProcessModel(), $taskModel->getName()));
-            $processTask->set('Variable', $execution->getArgs()->getAll());
+            $args = (array)$execution->getArgs()->put(ProcessConstEnum::IS_FIRST_TASK_NODE->value, ProcessFlowUtils::isFistTaskName($execution->getProcessModel(), $taskModel->getName()));
+            $processTask->set('variable', json_encode($args));
             $processTask->set('task_parent_id', $execution->getProcessTaskId() ?? 0);
             $expireTime = $taskModel->getExpireTime();
             if (!empty($expireTime)) {
@@ -547,8 +548,8 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
         $processTask->set('finish_time', time());
         $processTask->set('display_name', $model->getDisplayName());
         $processTask->set('task_name', $model->getNmae());
-        $processTask->set('task_state', ProcessTaskStateEnum::FINISHED);
-        $processTask->set('task_type', ProcessTaskTypeEnum::RECORD);
+        $processTask->set('task_state', ProcessTaskStateEnum::FINISHED->value);
+        $processTask->set('task_type', ProcessTaskTypeEnum::RECORD->value);
         $processTask->set('parent_id', $execution->getProcessTaskId());
         $processTask->set('variable', $execution->getArgs());
         return $processTask::create($processTask->toArray());
