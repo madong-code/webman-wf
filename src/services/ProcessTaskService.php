@@ -486,7 +486,6 @@ class ProcessTaskService extends BaseService implements IProcessTaskService
 
     public function createCountersignTask(TaskModel $taskModel, IExecution $execution): IProcessTask|array|null
     {
-        var_dump('createCountersignTask');
         $processTaskList  = [];
         $taskActors       = $this->getTaskActors($taskModel, $execution);
         $createTaskActors = [];

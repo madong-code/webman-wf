@@ -28,6 +28,7 @@ use madong\ingenious\interface\model\IProcessDefine;
 use madong\ingenious\interface\model\IProcessInstance;
 use madong\ingenious\interface\services\IProcessDefineService;
 use madong\ingenious\interface\services\IProcessInstanceService;
+use madong\ingenious\interface\services\IProcessCcInstanceService;
 use madong\ingenious\libs\utils\ArrayHelper;
 use madong\ingenious\libs\utils\AssertHelper;
 use madong\ingenious\libs\utils\Expression;
@@ -575,14 +576,14 @@ class ProcessInstanceService extends BaseService implements IProcessInstanceServ
             // 如果不存在记录（count为0）
             if ($count === 0) {
                 // 创建新的 ProcessCcInstance 实例
-                $processInstanceService = ServiceContext::find(IProcessInstanceService::class);
+                $processInstanceService = ServiceContext::find(IProcessCcInstanceService::class);
                 $model                  = $processInstanceService->dao->getModel();
                 $model->set('process_instance_id', $processInstanceId);
                 $model->set('actor_id', $actorId);
                 $model->set('state', YourEnum::NO->value); // 假设 YourEnumClass 是枚举类，且有一个 NO 常量
-                $model->set('create_user', $creator);
+                $model->set('create_by', $creator);
                 $model->set('create_time', time());
-                $model->set('update_user', $creator);
+                $model->set('update_by', $creator);
                 $model->set('update_time', time());
                 $model->save();
             }
