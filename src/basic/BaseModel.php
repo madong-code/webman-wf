@@ -278,7 +278,7 @@ class BaseModel extends Model
     private static function generateSnowflakeID(): int
     {
         $snowflake = self::createSnowflake();
-        return $snowflake->nextId();
+        return $snowflake->generate();
     }
 
 }
